@@ -941,6 +941,22 @@ export default function Page() {
           )}
         </div>
 
+        {/* What you get - Tech stack preview */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+          {[
+            { icon: FiSmartphone, label: 'React / React Native', sub: 'Frontend + Mobile', color: 'text-blue-400' },
+            { icon: VscServer, label: 'TypeScript + GraphQL', sub: 'Backend API', color: 'text-green-400' },
+            { icon: VscCode, label: 'PostgreSQL + Prisma', sub: 'Database & ORM', color: 'text-yellow-400' },
+            { icon: FiLayers, label: 'Docker + CI/CD', sub: 'Deployment Ready', color: 'text-cyan-400' },
+          ].map((item, i) => (
+            <div key={i} className="bg-card border border-border rounded-xl p-3 text-center space-y-1.5 hover:border-primary/30 transition-colors">
+              <item.icon className={`w-6 h-6 mx-auto ${item.color}`} />
+              <p className="text-xs font-semibold text-foreground">{item.label}</p>
+              <p className="text-[10px] text-muted-foreground">{item.sub}</p>
+            </div>
+          ))}
+        </div>
+
         <div className="bg-card rounded-2xl border border-border p-6 space-y-6 shadow-xl">
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">Describe your app idea</label>
@@ -987,7 +1003,59 @@ export default function Page() {
           </button>
         </div>
 
-        <div className="mt-8">
+        {/* Generated output preview */}
+        <div className="mt-8 bg-card rounded-2xl border border-border overflow-hidden">
+          <div className="bg-muted/30 border-b border-border px-5 py-3 flex items-center gap-2">
+            <FiDownload className="w-4 h-4 text-primary" />
+            <span className="text-sm font-semibold text-foreground">What you will download</span>
+          </div>
+          <div className="p-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-blue-400">
+                  <FiSmartphone className="w-3.5 h-3.5" /> Frontend Layer
+                </div>
+                <div className="space-y-1 text-xs text-muted-foreground font-mono">
+                  <p className="flex items-center gap-1.5"><VscFolder className="w-3 h-3 text-yellow-400" /> apps/web/</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> React components</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> GraphQL queries</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> Routing + layouts</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> TailwindCSS styles</p>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-green-400">
+                  <VscServer className="w-3.5 h-3.5" /> Backend Layer
+                </div>
+                <div className="space-y-1 text-xs text-muted-foreground font-mono">
+                  <p className="flex items-center gap-1.5"><VscFolder className="w-3 h-3 text-yellow-400" /> apps/api/</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> GraphQL resolvers</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> PostgreSQL migrations</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> Auth + JWT service</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> Payoneer webhooks</p>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-cyan-400">
+                  <FiLayers className="w-3.5 h-3.5" /> Infrastructure
+                </div>
+                <div className="space-y-1 text-xs text-muted-foreground font-mono">
+                  <p className="flex items-center gap-1.5"><VscFolder className="w-3 h-3 text-yellow-400" /> packages/shared/</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> Shared TypeScript types</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> Docker + compose</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> CI/CD pipelines</p>
+                  <p className="flex items-center gap-1.5 ml-3"><VscFile className="w-3 h-3" /> Environment configs</p>
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 pt-4 border-t border-border flex items-center gap-2 text-xs text-muted-foreground">
+              <FiDownload className="w-3.5 h-3.5" />
+              <span>Delivered as a single ZIP file containing a complete monorepo -- ready to deploy.</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6">
           <AgentStatusPanel agents={AGENTS} activeAgentId={activeAgentId} />
         </div>
       </div>
@@ -1133,10 +1201,31 @@ export default function Page() {
               </div>
             ) : (
               <div className="bg-card rounded-2xl border border-border p-5 space-y-4">
-                <h3 className="text-sm font-semibold text-foreground">Ready to Generate</h3>
+                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <FiCode className="w-4 h-4 text-primary" /> Ready to Generate Full-Stack App
+                </h3>
                 <p className="text-xs text-muted-foreground">
-                  The coordinator will delegate to Frontend, Backend, and Architecture sub-agents to produce a complete monorepo project.
+                  3 specialized AI agents will generate your entire codebase in parallel. You will receive a downloadable ZIP monorepo.
                 </p>
+                <div className="space-y-2">
+                  {[
+                    { icon: FiSmartphone, label: 'Frontend Agent', desc: 'React components, routes, GraphQL queries', color: 'text-blue-400 bg-blue-500/10' },
+                    { icon: VscServer, label: 'Backend Agent', desc: 'API resolvers, database migrations, auth', color: 'text-green-400 bg-green-500/10' },
+                    { icon: FiLayers, label: 'Architecture Agent', desc: 'Monorepo config, Docker, CI/CD, types', color: 'text-cyan-400 bg-cyan-500/10' },
+                  ].map((agent, i) => (
+                    <div key={i} className={`flex items-center gap-2.5 p-2.5 rounded-lg ${agent.color.split(' ')[1]}`}>
+                      <agent.icon className={`w-4 h-4 ${agent.color.split(' ')[0]}`} />
+                      <div className="min-w-0">
+                        <p className={`text-[11px] font-semibold ${agent.color.split(' ')[0]}`}>{agent.label}</p>
+                        <p className="text-[10px] text-muted-foreground truncate">{agent.desc}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-muted/30 rounded-lg p-2.5 flex items-center gap-2">
+                  <FiDownload className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                  <p className="text-[10px] text-muted-foreground">Output: Downloadable ZIP with complete monorepo</p>
+                </div>
                 {!canGenerate && (
                   <div className="bg-primary/10 border border-primary/30 rounded-lg p-3 flex items-start gap-2">
                     <FiLock className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
@@ -1190,59 +1279,105 @@ export default function Page() {
 
     return (
       <div className="max-w-7xl mx-auto px-4 py-6 animate-fade-in">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setScreen('review')} className="p-2 rounded-lg hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors">
-              <VscArrowLeft className="w-5 h-5" />
-            </button>
-            <div>
-              <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-                <FiCheck className="w-5 h-5 text-green-400" /> Project Generated
-              </h2>
-              <p className="text-sm text-muted-foreground">{specification?.app_name || 'Your project'}</p>
+        {/* Success Hero Banner */}
+        <div className="bg-gradient-to-r from-green-500/10 via-primary/5 to-cyan-500/10 border border-green-500/20 rounded-2xl p-6 mb-6 animate-slide-up">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="w-14 h-14 rounded-2xl bg-green-500/20 flex items-center justify-center flex-shrink-0">
+                <FiCheckCircle className="w-7 h-7 text-green-400" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
+                  Full-Stack Project Generated
+                </h2>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  {specification?.app_name || 'Your project'} -- complete monorepo with frontend, backend, database, and deployment configs
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 flex-shrink-0">
+              <button
+                onClick={() => { setScreen('input'); setSessionId(generateId()); setGenerationResult(null); setSpecification(null); setGenerationPhase(0); setChatMessages([]); setSpecComplete(false); setIdeaText('') }}
+                className="bg-card hover:bg-muted border border-border text-foreground font-medium py-2.5 px-5 rounded-xl transition-all flex items-center gap-2 text-sm"
+              >
+                <FiPlus className="w-4 h-4" /> New Project
+              </button>
+              {result.downloadUrl && (
+                <button
+                  onClick={() => window.open(result.downloadUrl, '_blank')}
+                  className="bg-green-500 hover:bg-green-600 text-white font-bold py-2.5 px-6 rounded-xl transition-all flex items-center gap-2 glow-accent shadow-lg shadow-green-500/20 text-sm"
+                >
+                  <FiDownload className="w-5 h-5" /> Download ZIP
+                </button>
+              )}
             </div>
           </div>
-          {result.downloadUrl && (
-            <button
-              onClick={() => window.open(result.downloadUrl, '_blank')}
-              className="bg-green-500 hover:bg-green-600 text-white font-semibold py-2.5 px-6 rounded-xl transition-all flex items-center gap-2 glow-accent shadow-lg"
-            >
-              <FiDownload className="w-5 h-5" /> Download Project
-            </button>
-          )}
         </div>
 
-        {/* Metadata bar */}
-        <div className="flex flex-wrap items-center gap-4 bg-card rounded-xl border border-border p-4 mb-6">
-          <div className="flex items-center gap-2 text-sm">
-            <FiClock className="w-4 h-4 text-muted-foreground" />
-            <span className="text-muted-foreground">Generated:</span>
-            <span className="text-foreground">{generatedDate || 'Just now'}</span>
+        {/* Tech stack + metadata cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div className="bg-card rounded-xl border border-border p-3 space-y-1">
+            <div className="flex items-center gap-2">
+              <FiClock className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="text-[11px] text-muted-foreground">Generated</span>
+            </div>
+            <p className="text-sm font-semibold text-foreground">{generatedDate || 'Just now'}</p>
           </div>
-          <div className="w-px h-4 bg-border" />
-          <div className="flex items-center gap-2 text-sm">
-            <FiFileText className="w-4 h-4 text-muted-foreground" />
-            <span className="text-muted-foreground">Files:</span>
-            <span className="text-foreground">{result.file_count || 'N/A'}</span>
+          <div className="bg-card rounded-xl border border-border p-3 space-y-1">
+            <div className="flex items-center gap-2">
+              <FiFileText className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="text-[11px] text-muted-foreground">Total Files</span>
+            </div>
+            <p className="text-sm font-semibold text-foreground">{result.file_count || 'N/A'}</p>
           </div>
-          <div className="w-px h-4 bg-border" />
-          <div className="flex items-center gap-2 text-sm flex-1 min-w-0">
-            <HiOutlineChip className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-            <span className="text-muted-foreground flex-shrink-0">Stack:</span>
-            <span className="text-foreground truncate">{result.tech_stack_summary || 'N/A'}</span>
+          <div className="bg-card rounded-xl border border-border p-3 space-y-1">
+            <div className="flex items-center gap-2">
+              <FiDownload className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="text-[11px] text-muted-foreground">Format</span>
+            </div>
+            <p className="text-sm font-semibold text-foreground">ZIP Monorepo</p>
+          </div>
+          <div className="bg-card rounded-xl border border-border p-3 space-y-1">
+            <div className="flex items-center gap-2">
+              <FiCheckCircle className="w-3.5 h-3.5 text-green-400" />
+              <span className="text-[11px] text-muted-foreground">Status</span>
+            </div>
+            <p className="text-sm font-semibold text-green-400">Ready to Deploy</p>
           </div>
         </div>
 
-        {/* Main content */}
+        {/* Tech stack badges */}
+        <div className="bg-card rounded-xl border border-border p-4 mb-6">
+          <div className="flex items-center gap-2 mb-3">
+            <HiOutlineChip className="w-4 h-4 text-primary" />
+            <span className="text-xs font-semibold text-foreground">Generated Tech Stack</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(result.tech_stack_summary || specification?.tech_stack || '').split(/[,|]/).filter(Boolean).map((tech, i) => {
+              const trimmed = tech.trim().replace(/^(Frontend|Backend|Database|Auth|Payments|Real-time|Email|Deployment):\s*/i, '')
+              if (!trimmed) return null
+              const colors = ['bg-blue-500/10 text-blue-400 border-blue-500/20', 'bg-green-500/10 text-green-400 border-green-500/20', 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', 'bg-pink-500/10 text-pink-400 border-pink-500/20', 'bg-purple-500/10 text-purple-400 border-purple-500/20', 'bg-orange-500/10 text-orange-400 border-orange-500/20']
+              return (
+                <span key={i} className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${colors[i % colors.length]}`}>
+                  {trimmed}
+                </span>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Main content: file tree + code preview */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* File tree */}
           <div className="bg-card rounded-2xl border border-border overflow-hidden">
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-muted/30">
-              <VscFolder className="w-4 h-4 text-yellow-400" />
-              <span className="text-sm font-semibold text-foreground">Project Files</span>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/30">
+              <div className="flex items-center gap-2">
+                <VscFolder className="w-4 h-4 text-yellow-400" />
+                <span className="text-sm font-semibold text-foreground">Project Files</span>
+              </div>
+              {hasTree && <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full">{result.file_count || ''} files</span>}
             </div>
-            <div className="p-2 max-h-[500px] overflow-y-auto">
+            <div className="p-2 max-h-[600px] overflow-y-auto">
               {hasTree ? (
                 treeNodes.map((node, i) => (
                   <TreeNodeItem key={`${node.name}-${i}`} node={node} onSelect={(n) => setSelectedTreeFile(n.name)} selectedFile={selectedTreeFile} />
@@ -1250,9 +1385,12 @@ export default function Page() {
               ) : (
                 <div className="p-4 text-sm text-muted-foreground">
                   {result.project_tree ? (
-                    <pre className="font-mono text-xs whitespace-pre-wrap">{result.project_tree}</pre>
+                    <pre className="font-mono text-xs whitespace-pre-wrap text-foreground/70">{result.project_tree}</pre>
                   ) : (
-                    <p>No file tree available.</p>
+                    <div className="text-center py-6">
+                      <VscFolder className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+                      <p className="text-xs">File tree will appear here</p>
+                    </div>
                   )}
                 </div>
               )}
@@ -1261,17 +1399,24 @@ export default function Page() {
 
           {/* Code preview + Architecture */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Code viewer */}
+            {/* Code viewer with syntax-style display */}
             <div className="bg-card rounded-2xl border border-border overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-muted/30">
-                <VscCode className="w-4 h-4 text-primary" />
-                <span className="text-sm font-semibold text-foreground">
-                  {selectedTreeFile ? selectedTreeFile : 'Generation Summary'}
-                </span>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/30">
+                <div className="flex items-center gap-2">
+                  {selectedTreeFile ? getFileIcon(selectedTreeFile) : <VscCode className="w-4 h-4 text-primary" />}
+                  <span className="text-sm font-semibold text-foreground">
+                    {selectedTreeFile || 'Generation Summary'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 rounded-full bg-destructive/40" />
+                  <div className="w-3 h-3 rounded-full bg-yellow-500/40" />
+                  <div className="w-3 h-3 rounded-full bg-green-500/40" />
+                </div>
               </div>
-              <div className="p-4 max-h-[400px] overflow-y-auto">
+              <div className="p-4 max-h-[500px] overflow-y-auto bg-[hsl(231_18%_12%)]">
                 {result.message ? (
-                  <div className="space-y-4">
+                  <div className="space-y-4 font-mono text-sm">
                     {renderMarkdown(result.message)}
                   </div>
                 ) : (
@@ -1293,7 +1438,72 @@ export default function Page() {
               </div>
             )}
 
-            {/* Agent status */}
+            {/* Full-stack layers breakdown */}
+            <div className="bg-card rounded-2xl border border-border p-5">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-4">
+                <FiCode className="w-4 h-4 text-primary" /> Generated Layers
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="bg-blue-500/5 border border-blue-500/15 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <FiSmartphone className="w-4 h-4 text-blue-400" />
+                    <span className="text-xs font-semibold text-blue-400">Frontend</span>
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-muted-foreground">
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-blue-400" /> React components</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-blue-400" /> Page routes + layouts</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-blue-400" /> GraphQL client queries</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-blue-400" /> Responsive styling</li>
+                  </ul>
+                </div>
+                <div className="bg-green-500/5 border border-green-500/15 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <VscServer className="w-4 h-4 text-green-400" />
+                    <span className="text-xs font-semibold text-green-400">Backend & DB</span>
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-muted-foreground">
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-green-400" /> GraphQL resolvers</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-green-400" /> PostgreSQL migrations</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-green-400" /> Auth + JWT service</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-green-400" /> Payoneer integration</li>
+                  </ul>
+                </div>
+                <div className="bg-cyan-500/5 border border-cyan-500/15 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <FiLayers className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-semibold text-cyan-400">Infrastructure</span>
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-muted-foreground">
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-cyan-400" /> Monorepo config</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-cyan-400" /> Shared TS types</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-cyan-400" /> Docker + compose</li>
+                    <li className="flex items-center gap-1.5"><FiCheck className="w-2.5 h-2.5 text-cyan-400" /> CI/CD pipeline</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            {/* Download bar (sticky bottom) */}
+            {result.downloadUrl && (
+              <div className="bg-card rounded-2xl border-2 border-green-500/30 p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-green-500/15 flex items-center justify-center">
+                    <FiDownload className="w-5 h-5 text-green-400" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">{specification?.app_name || 'Project'}.zip</p>
+                    <p className="text-[11px] text-muted-foreground">Complete monorepo -- {result.file_count || 'all'} files, ready to deploy</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => window.open(result.downloadUrl, '_blank')}
+                  className="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-xl transition-all flex items-center gap-2 glow-accent shadow-lg shadow-green-500/20"
+                >
+                  <FiDownload className="w-5 h-5" /> Download Full Project
+                </button>
+              </div>
+            )}
+
             <AgentStatusPanel agents={AGENTS} activeAgentId={activeAgentId} />
           </div>
         </div>
@@ -1650,49 +1860,60 @@ export default function Page() {
           </div>
         ) : (
           <div className="space-y-4">
-            {displayHistory.map(project => (
-              <div key={project.id} className="bg-card rounded-xl border border-border p-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:border-primary/30 transition-colors">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <h3 className="text-sm font-semibold text-foreground">{project.appName}</h3>
-                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${project.status === 'completed' ? 'bg-green-500/15 text-green-400' : 'bg-yellow-500/15 text-yellow-400'}`}>
-                      {project.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mb-2 truncate">{project.description}</p>
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1"><FiClock className="w-3 h-3" /> {project.date}</span>
-                    <span className="flex items-center gap-1"><FiFileText className="w-3 h-3" /> {project.fileCount} files</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {project.techStack.split(',').map((tech, i) => (
-                      <span key={i} className="text-[10px] bg-muted/60 text-muted-foreground px-2 py-0.5 rounded-full">{tech.trim()}</span>
-                    ))}
+            {displayHistory.map(project => {
+              const techColors = ['bg-blue-500/10 text-blue-400 border-blue-500/20', 'bg-green-500/10 text-green-400 border-green-500/20', 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20', 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20', 'bg-pink-500/10 text-pink-400 border-pink-500/20', 'bg-purple-500/10 text-purple-400 border-purple-500/20']
+              return (
+                <div key={project.id} className="bg-card rounded-xl border border-border p-5 hover:border-primary/30 transition-colors">
+                  <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <FiCode className="w-5 h-5 text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <h3 className="text-sm font-semibold text-foreground">{project.appName}</h3>
+                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${project.status === 'completed' ? 'bg-green-500/15 text-green-400' : 'bg-yellow-500/15 text-yellow-400'}`}>
+                          {project.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mb-3">{project.description}</p>
+                      <div className="flex items-center gap-4 text-xs text-muted-foreground mb-3">
+                        <span className="flex items-center gap-1.5"><FiClock className="w-3 h-3" /> {project.date}</span>
+                        <span className="flex items-center gap-1.5"><FiFileText className="w-3 h-3" /> {project.fileCount} files</span>
+                        <span className="flex items-center gap-1.5"><FiDownload className="w-3 h-3" /> ZIP monorepo</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {project.techStack.split(/[,|]/).filter(Boolean).map((tech, i) => (
+                          <span key={i} className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${techColors[i % techColors.length]}`}>
+                            {tech.trim().replace(/^(Frontend|Backend|Database|Auth|Payments|Real-time|Email|Deployment):\s*/i, '')}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {project.downloadUrl && (
+                        <button
+                          onClick={() => window.open(project.downloadUrl, '_blank')}
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-green-500/10 hover:bg-green-500/20 text-green-400 transition-colors text-xs font-medium"
+                          title="Download ZIP"
+                        >
+                          <FiDownload className="w-3.5 h-3.5" /> Download
+                        </button>
+                      )}
+                      <button
+                        onClick={() => {
+                          const updated = displayHistory.filter(p => p.id !== project.id)
+                          saveHistory(updated)
+                        }}
+                        className="p-2 rounded-lg bg-muted/50 hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                        title="Remove"
+                      >
+                        <FiTrash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  {project.downloadUrl && (
-                    <button
-                      onClick={() => window.open(project.downloadUrl, '_blank')}
-                      className="p-2 rounded-lg bg-muted/50 hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors"
-                      title="Download"
-                    >
-                      <FiDownload className="w-4 h-4" />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      const updated = displayHistory.filter(p => p.id !== project.id)
-                      saveHistory(updated)
-                    }}
-                    className="p-2 rounded-lg bg-muted/50 hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                    title="Remove"
-                  >
-                    <FiTrash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>

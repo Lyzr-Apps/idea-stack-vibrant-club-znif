@@ -1,0 +1,94 @@
+{
+  "app_name": "MyAIBBot",
+  "description": "Text-to-Full-Stack AI Engineer - generates complete monorepo projects from app ideas",
+  "pattern": "manager-subagent-hybrid",
+  "agents": {
+    "requirements_clarification_agent": {
+      "agent_id": "699f70cca0a8b404fa793c3b",
+      "name": "Requirements Clarification Agent",
+      "type": "independent",
+      "provider": "OpenAI",
+      "model": "gpt-4.1",
+      "temperature": 0.5,
+      "top_p": 0.95,
+      "capabilities": ["text"],
+      "response_schema_file": "response_schemas/requirements_clarification_agent_response.json"
+    },
+    "code_generation_coordinator": {
+      "agent_id": "699f70b81dc006ed3c885eb5",
+      "name": "Code Generation Coordinator",
+      "type": "manager",
+      "provider": "OpenAI",
+      "model": "gpt-4.1",
+      "temperature": 0.3,
+      "top_p": 1,
+      "capabilities": ["text", "file_output"],
+      "file_output": true,
+      "managed_agents": [
+        "699f70a49f74fd1112e2b5b6",
+        "699f70a4180768b98e6c3b21",
+        "699f706c4b34ff0a9387f8e5"
+      ],
+      "response_schema_file": "response_schemas/code_generation_coordinator_response.json"
+    },
+    "frontend_generation_agent": {
+      "agent_id": "699f70a49f74fd1112e2b5b6",
+      "name": "Frontend Generation Agent",
+      "type": "sub-agent",
+      "provider": "OpenAI",
+      "model": "gpt-4.1",
+      "temperature": 0.4,
+      "top_p": 0.95,
+      "capabilities": ["text"],
+      "parent_agent_id": "699f70b81dc006ed3c885eb5",
+      "response_schema_file": "response_schemas/frontend_generation_agent_response.json"
+    },
+    "backend_database_generation_agent": {
+      "agent_id": "699f70a4180768b98e6c3b21",
+      "name": "Backend & Database Generation Agent",
+      "type": "sub-agent",
+      "provider": "OpenAI",
+      "model": "gpt-4.1",
+      "temperature": 0.3,
+      "top_p": 1,
+      "capabilities": ["text"],
+      "parent_agent_id": "699f70b81dc006ed3c885eb5",
+      "response_schema_file": "response_schemas/backend_database_generation_agent_response.json"
+    },
+    "architecture_wiring_agent": {
+      "agent_id": "699f706c4b34ff0a9387f8e5",
+      "name": "Architecture & Wiring Agent",
+      "type": "sub-agent",
+      "provider": "OpenAI",
+      "model": "gpt-4.1",
+      "temperature": 0.3,
+      "top_p": 1,
+      "capabilities": ["text"],
+      "parent_agent_id": "699f70b81dc006ed3c885eb5",
+      "response_schema_file": "response_schemas/architecture_wiring_agent_response.json"
+    }
+  },
+  "workflow": {
+    "flow": [
+      {
+        "step": 1,
+        "agent": "requirements_clarification_agent",
+        "trigger": "User clicks Refine Idea",
+        "input": "User app idea text",
+        "output": "Structured specification"
+      },
+      {
+        "step": 2,
+        "agent": "code_generation_coordinator",
+        "trigger": "User clicks Generate App",
+        "input": "Structured specification from step 1",
+        "output": "Complete monorepo project (ZIP archive)",
+        "delegates_to": [
+          "frontend_generation_agent",
+          "backend_database_generation_agent",
+          "architecture_wiring_agent"
+        ]
+      }
+    ]
+  }
+}

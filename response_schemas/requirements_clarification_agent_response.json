@@ -1,0 +1,36 @@
+{
+  "agent_name": "Requirements Clarification Agent",
+  "agent_id": "699f70cca0a8b404fa793c3b",
+  "description": "Conducts a conversational interview to refine user's app idea into a structured specification covering data models, user roles, feature selections (auth, admin, Payoneer, real-time, mobile, email, file uploads)",
+  "agent_type": "json",
+  "accessor": "result",
+  "auto_generated": true,
+  "response_schema": {
+    "message": "string",
+    "specification": {
+      "app_name": "string",
+      "description": "string",
+      "data_models": "string",
+      "user_roles": "string",
+      "api_endpoints": "string",
+      "payment_flows": "string",
+      "features": "string",
+      "tech_stack": "string"
+    },
+    "is_complete": "boolean"
+  },
+  "example_response": {
+    "message": "The clarifying question or spec summary from the agent",
+    "specification": {
+      "app_name": "sample string",
+      "description": "sample string",
+      "data_models": "sample string",
+      "user_roles": "sample string",
+      "api_endpoints": "sample string",
+      "payment_flows": "sample string",
+      "features": "sample string",
+      "tech_stack": "sample string"
+    },
+    "is_complete": false
+  }
+}

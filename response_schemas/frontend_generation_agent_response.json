@@ -1,0 +1,22 @@
+{
+  "agent_name": "Frontend Generation Agent",
+  "agent_id": "699f70a49f74fd1112e2b5b6",
+  "description": "Generates React/React Native components, page routes, GraphQL client queries, UI layouts, and responsive styling based on the refined specification",
+  "agent_type": "json",
+  "accessor": "result",
+  "auto_generated": true,
+  "response_schema": {
+    "message": "string",
+    "components": "string",
+    "routes": "string",
+    "graphql_queries": "string",
+    "styling": "string"
+  },
+  "example_response": {
+    "message": "sample string",
+    "components": "Generated React/React Native components code",
+    "routes": "Generated routing configuration",
+    "graphql_queries": "Generated GraphQL client queries",
+    "styling": "Generated styling and layout code"
+  }
+}

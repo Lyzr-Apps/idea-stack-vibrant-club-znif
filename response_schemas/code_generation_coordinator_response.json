@@ -1,0 +1,30 @@
+{
+  "agent_name": "Code Generation Coordinator",
+  "agent_id": "699f70b81dc006ed3c885eb5",
+  "description": "Orchestrates frontend, backend/database, and architecture sub-agents; aggregates outputs into a unified monorepo project tree delivered as a downloadable ZIP archive",
+  "agent_type": "json",
+  "accessor": "result",
+  "auto_generated": true,
+  "response_schema": {
+    "message": "string",
+    "project_tree": "string",
+    "tech_stack_summary": "string",
+    "file_count": "string",
+    "architecture_overview": "string"
+  },
+  "example_response": {
+    "message": "Status message about the generation",
+    "project_tree": "The complete project file tree structure",
+    "tech_stack_summary": "Summary of technologies used",
+    "file_count": "Total number of files generated",
+    "architecture_overview": "High-level architecture description"
+  },
+  "has_module_outputs": true,
+  "module_outputs_example": {
+    "artifact_files": [
+      {
+        "file_url": "https://example.com/file.pdf"
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "agent_name": "Backend & Database Generation Agent",
+  "agent_id": "699f70a4180768b98e6c3b21",
+  "description": "Generates TypeScript GraphQL resolvers, schema definitions, PostgreSQL table migrations, Payoneer payout/transaction/webhook modules, and auth/email/file-upload service layers",
+  "agent_type": "json",
+  "accessor": "result",
+  "auto_generated": true,
+  "response_schema": {
+    "message": "string",
+    "resolvers": "string",
+    "schema": "string",
+    "migrations": "string",
+    "payoneer_module": "string",
+    "services": "string"
+  },
+  "example_response": {
+    "message": "sample string",
+    "resolvers": "Generated GraphQL resolvers",
+    "schema": "Generated GraphQL schema",
+    "migrations": "Generated PostgreSQL migrations",
+    "payoneer_module": "Generated Payoneer integration code",
+    "services": "Generated service layers (auth, email, file uploads)"
+  }
+}

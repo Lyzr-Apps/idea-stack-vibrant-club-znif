@@ -1,0 +1,24 @@
+{
+  "agent_name": "Architecture & Wiring Agent",
+  "agent_id": "699f706c4b34ff0a9387f8e5",
+  "description": "Generates monorepo configuration (Turborepo/Nx), shared TypeScript types and models, environment variable templates, Docker/CI config, and deployment-ready scaffolding",
+  "agent_type": "json",
+  "accessor": "result",
+  "auto_generated": true,
+  "response_schema": {
+    "message": "string",
+    "monorepo_config": "string",
+    "shared_types": "string",
+    "env_template": "string",
+    "docker_config": "string",
+    "deployment": "string"
+  },
+  "example_response": {
+    "message": "sample string",
+    "monorepo_config": "Generated Turborepo/Nx config",
+    "shared_types": "Generated shared TypeScript types",
+    "env_template": "Generated environment variable template",
+    "docker_config": "Generated Docker/CI configuration",
+    "deployment": "Generated deployment scaffolding"
+  }
+}

@@ -1,26 +1,1158 @@
-/**
- * MAIN PAGE - Build your UI here!
- *
- * FILE STRUCTURE:
- * - app/page.tsx         <- YOU ARE HERE - main page
- * - app/layout.tsx       <- root layout
- * - app/api/             <- API routes (server-side)
- * - components/ui/       <- shadcn/ui components
- * - lib/utils.ts         <- cn() helper
- * - lib/aiAgent.ts       <- AI agent client utilities
- */
+'use client'
 
-export default function Page() {
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { callAIAgent, AIAgentResponse } from '@/lib/aiAgent'
+import {
+  VscCode, VscFolder, VscFile, VscChevronRight, VscChevronDown,
+  VscTerminal, VscGear, VscServer, VscHistory,
+  VscSend, VscRefresh, VscArrowLeft
+} from 'react-icons/vsc'
+import {
+  FiZap, FiDownload, FiCheck, FiPlus,
+  FiClock, FiLayers, FiGrid, FiCpu, FiFileText, FiMail, FiUpload,
+  FiShield, FiUsers, FiSmartphone, FiWifi, FiDollarSign, FiArrowRight,
+  FiCode, FiTrash2
+} from 'react-icons/fi'
+import {
+  HiOutlineSparkles, HiOutlineDocumentText, HiOutlineChip
+} from 'react-icons/hi'
+
+// ── Types ──────────────────────────────────────────────────────────────
+
+type Screen = 'input' | 'chat' | 'review' | 'output' | 'history'
+
+interface ChatMessage {
+  id: string
+  role: 'agent' | 'user'
+  content: string
+  timestamp: string
+}
+
+interface Specification {
+  app_name: string
+  description: string
+  data_models: string
+  user_roles: string
+  api_endpoints: string
+  payment_flows: string
+  features: string
+  tech_stack: string
+}
+
+interface GenerationResult {
+  message: string
+  project_tree: string
+  tech_stack_summary: string
+  file_count: string
+  architecture_overview: string
+  downloadUrl: string
+}
+
+interface ProjectRecord {
+  id: string
+  appName: string
+  description: string
+  date: string
+  techStack: string
+  fileCount: string
+  status: string
+  downloadUrl: string
+}
+
+interface TreeNode {
+  name: string
+  type: 'folder' | 'file'
+  children: TreeNode[]
+  depth: number
+  expanded: boolean
+}
+
+interface AgentInfo {
+  id: string
+  name: string
+  role: string
+}
+
+// ── Constants ──────────────────────────────────────────────────────────
+
+const CLARIFICATION_AGENT_ID = '699f70cca0a8b404fa793c3b'
+const COORDINATOR_AGENT_ID = '699f70b81dc006ed3c885eb5'
+
+const AGENTS: AgentInfo[] = [
+  { id: CLARIFICATION_AGENT_ID, name: 'Requirements Clarification Agent', role: 'Refines your idea into a structured spec' },
+  { id: COORDINATOR_AGENT_ID, name: 'Code Generation Coordinator', role: 'Orchestrates code generation sub-agents' },
+  { id: '699f70a49f74fd1112e2b5b6', name: 'Frontend Generation Agent', role: 'Generates React/RN components & routes' },
+  { id: '699f70a4180768b98e6c3b21', name: 'Backend & Database Agent', role: 'Generates API, schema & migrations' },
+  { id: '699f706c4b34ff0a9387f8e5', name: 'Architecture & Wiring Agent', role: 'Generates monorepo, Docker, CI/CD' },
+]
+
+const FEATURE_OPTIONS = [
+  { key: 'auth', label: 'Auth', icon: FiShield },
+  { key: 'admin', label: 'Admin Dashboard', icon: FiGrid },
+  { key: 'payoneer', label: 'Payoneer', icon: FiDollarSign },
+  { key: 'realtime', label: 'Real-time', icon: FiWifi },
+  { key: 'mobile', label: 'Mobile', icon: FiSmartphone },
+  { key: 'email', label: 'Email', icon: FiMail },
+  { key: 'uploads', label: 'File Uploads', icon: FiUpload },
+]
+
+const SAMPLE_SPEC: Specification = {
+  app_name: 'TaskFlow Pro',
+  description: 'A collaborative project management platform with real-time Kanban boards, team workspaces, and Payoneer integration for freelancer payouts.',
+  data_models: 'User (id, name, email, role, avatar_url), Project (id, name, description, owner_id, created_at), Task (id, title, description, status, assignee_id, project_id, due_date, priority), Workspace (id, name, members[]), Comment (id, text, author_id, task_id, timestamp), Payment (id, amount, currency, payee_id, status, payoneer_ref)',
+  user_roles: 'Admin (full access, user management, billing), Manager (project CRUD, task assignment, reporting), Member (task updates, comments, own profile), Freelancer (view assigned tasks, submit work, receive payouts)',
+  api_endpoints: 'POST /auth/register, POST /auth/login, GET /projects, POST /projects, GET /projects/:id/tasks, POST /tasks, PATCH /tasks/:id, DELETE /tasks/:id, GET /users/me, POST /payments/payout, GET /payments/history, WebSocket /ws/board/:projectId',
+  payment_flows: 'Freelancer submits completed task -> Manager approves -> System initiates Payoneer payout via API -> Webhook confirms settlement -> Payment record updated -> Email notification sent to freelancer',
+  features: 'JWT authentication with refresh tokens, Role-based access control, Real-time Kanban board via WebSockets, Drag-and-drop task management, Team workspaces with invitations, Payoneer mass payouts, File attachments on tasks, Email notifications (SendGrid), Activity feed, Dashboard analytics',
+  tech_stack: 'Frontend: React 18 + TypeScript + Vite + TailwindCSS + Apollo Client | Backend: Node.js + Express + GraphQL (Apollo Server) + TypeScript | Database: PostgreSQL + Prisma ORM | Auth: JWT + bcrypt | Payments: Payoneer REST API | Real-time: Socket.io | Email: SendGrid | Deployment: Docker + docker-compose + Nginx reverse proxy'
+}
+
+const SAMPLE_MESSAGES: ChatMessage[] = [
+  { id: 's1', role: 'agent', content: 'Great idea! To build a solid specification, I need to understand a few things. First, can you describe the main user personas who will use this application? What different roles or permission levels do you envision?', timestamp: '2025-01-15T10:00:00Z' },
+  { id: 's2', role: 'user', content: 'There should be 4 roles: Admin who manages everything, Managers who handle projects, Members who work on tasks, and Freelancers who do contract work and get paid through Payoneer.', timestamp: '2025-01-15T10:01:00Z' },
+  { id: 's3', role: 'agent', content: 'Excellent breakdown! Now, what are the core data entities? Think about the main things your app tracks -- projects, tasks, users, payments, etc. What relationships exist between them?', timestamp: '2025-01-15T10:02:00Z' },
+  { id: 's4', role: 'user', content: 'Users belong to Workspaces. Workspaces have Projects. Projects have Tasks with assignees, comments, and file attachments. Payments link to Freelancer users.', timestamp: '2025-01-15T10:03:00Z' },
+  { id: 's5', role: 'agent', content: 'Perfect! I now have enough information to create your specification. Here is the finalized specification for TaskFlow Pro.', timestamp: '2025-01-15T10:04:00Z' },
+]
+
+const SAMPLE_HISTORY: ProjectRecord[] = [
+  { id: 'h1', appName: 'TaskFlow Pro', description: 'Collaborative project management platform', date: '2025-01-15', techStack: 'React, Node.js, GraphQL, PostgreSQL', fileCount: '87', status: 'completed', downloadUrl: '' },
+  { id: 'h2', appName: 'ShopEasy', description: 'E-commerce marketplace with vendor management', date: '2025-01-10', techStack: 'Next.js, Express, MongoDB, Stripe', fileCount: '62', status: 'completed', downloadUrl: '' },
+]
+
+// ── Helpers ─────────────────────────────────────────────────────────────
+
+function generateId(): string {
+  return Date.now().toString(36) + Math.random().toString(36).substring(2, 9)
+}
+
+function parseAgentResponse(result: AIAgentResponse): Record<string, any> {
+  if (result?.response?.result && typeof result.response.result === 'object' && Object.keys(result.response.result).length > 0) {
+    return result.response.result
+  }
+  if (result?.raw_response) {
+    try {
+      const parsed = JSON.parse(result.raw_response)
+      if (parsed?.result) return parsed.result
+      return parsed
+    } catch { /* ignore */ }
+  }
+  if (result?.response?.message) {
+    try {
+      const parsed = JSON.parse(result.response.message)
+      return parsed
+    } catch {
+      return { message: result.response.message }
+    }
+  }
+  return result?.response?.result || {}
+}
+
+function parseProjectTree(treeString: string): TreeNode[] {
+  if (!treeString || typeof treeString !== 'string') return []
+  const lines = treeString.split('\n').filter(l => l.trim().length > 0)
+  const root: TreeNode[] = []
+  const stack: { node: TreeNode; depth: number }[] = []
+
+  for (const line of lines) {
+    const cleanLine = line.replace(/[│├└─\|`\-\\]/g, '').replace(/\s+/g, ' ').trim()
+    if (!cleanLine) continue
+    const indentMatch = line.match(/^(\s*)/)
+    const rawIndent = indentMatch ? indentMatch[1].length : 0
+    const treeChars = line.match(/^[│├└─\|\s`\-\\]*/)?.[0]?.length ?? 0
+    const effectiveIndent = Math.max(rawIndent, Math.floor(treeChars / 2))
+    const depth = Math.floor(effectiveIndent / 2)
+    const isFolder = cleanLine.endsWith('/') || !cleanLine.includes('.')
+    const name = cleanLine.replace(/\/$/, '')
+
+    const node: TreeNode = {
+      name,
+      type: isFolder ? 'folder' : 'file',
+      children: [],
+      depth,
+      expanded: depth < 2,
+    }
+
+    while (stack.length > 0 && stack[stack.length - 1].depth >= depth) {
+      stack.pop()
+    }
+
+    if (stack.length > 0) {
+      stack[stack.length - 1].node.children.push(node)
+    } else {
+      root.push(node)
+    }
+
+    if (isFolder) {
+      stack.push({ node, depth })
+    }
+  }
+
+  return root
+}
+
+function renderMarkdown(text: string) {
+  if (!text) return null
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 flex items-center justify-center">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold text-white mb-4">
-          Ready to Build Something Amazing!
-        </h1>
-        <p className="text-gray-300 text-lg">
-          Next.js + React + TypeScript + Tailwind CSS
-        </p>
+    <div className="space-y-2">
+      {text.split('\n').map((line, i) => {
+        if (line.startsWith('### '))
+          return <h4 key={i} className="font-semibold text-sm mt-3 mb-1 text-foreground">{line.slice(4)}</h4>
+        if (line.startsWith('## '))
+          return <h3 key={i} className="font-semibold text-base mt-3 mb-1 text-foreground">{line.slice(3)}</h3>
+        if (line.startsWith('# '))
+          return <h2 key={i} className="font-bold text-lg mt-4 mb-2 text-foreground">{line.slice(2)}</h2>
+        if (line.startsWith('- ') || line.startsWith('* '))
+          return <li key={i} className="ml-4 list-disc text-sm text-foreground/80">{formatInline(line.slice(2))}</li>
+        if (/^\d+\.\s/.test(line))
+          return <li key={i} className="ml-4 list-decimal text-sm text-foreground/80">{formatInline(line.replace(/^\d+\.\s/, ''))}</li>
+        if (!line.trim()) return <div key={i} className="h-1" />
+        return <p key={i} className="text-sm text-foreground/80">{formatInline(line)}</p>
+      })}
+    </div>
+  )
+}
+
+function formatInline(text: string) {
+  const parts = text.split(/\*\*(.*?)\*\*/g)
+  if (parts.length === 1) return text
+  return parts.map((part, i) =>
+    i % 2 === 1 ? <strong key={i} className="font-semibold text-foreground">{part}</strong> : part
+  )
+}
+
+function getFileIcon(name: string) {
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  if (['ts', 'tsx'].includes(ext)) return <VscCode className="text-blue-400" />
+  if (['js', 'jsx'].includes(ext)) return <VscCode className="text-yellow-400" />
+  if (['json'].includes(ext)) return <VscCode className="text-green-400" />
+  if (['css', 'scss'].includes(ext)) return <VscCode className="text-pink-400" />
+  if (['md', 'txt'].includes(ext)) return <FiFileText className="text-gray-400" />
+  if (['yml', 'yaml', 'toml'].includes(ext)) return <VscGear className="text-orange-400" />
+  if (['docker', 'dockerfile'].includes(ext) || name.toLowerCase().includes('docker')) return <VscServer className="text-cyan-400" />
+  if (['env'].includes(ext) || name.startsWith('.env')) return <VscGear className="text-yellow-300" />
+  return <VscFile className="text-foreground/60" />
+}
+
+// ── Error Boundary ─────────────────────────────────────────────────────
+
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; error: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props)
+    this.state = { hasError: false, error: '' }
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error: error.message }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
+          <div className="text-center p-8 max-w-md">
+            <h2 className="text-xl font-semibold mb-2">Something went wrong</h2>
+            <p className="text-muted-foreground mb-4 text-sm">{this.state.error}</p>
+            <button onClick={() => this.setState({ hasError: false, error: '' })}
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm">
+              Try again
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+// ── Sub Components ─────────────────────────────────────────────────────
+
+function NavBar({ screen, onNavigate }: { screen: Screen; onNavigate: (s: Screen) => void }) {
+  return (
+    <nav className="sticky top-0 z-50 w-full border-b border-border bg-card/80 backdrop-blur-lg">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16">
+          <button onClick={() => onNavigate('input')} className="flex items-center gap-2 group">
+            <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center group-hover:bg-primary/30 transition-colors">
+              <FiZap className="w-5 h-5 text-primary" />
+            </div>
+            <span className="text-lg font-bold text-foreground tracking-tight">MyAIBBot</span>
+          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => onNavigate('input')}
+              className={`px-4 py-2 text-sm rounded-lg transition-all ${screen === 'input' || screen === 'chat' || screen === 'review' || screen === 'output' ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
+            >
+              <span className="flex items-center gap-1.5"><FiPlus className="w-4 h-4" /> New Project</span>
+            </button>
+            <button
+              onClick={() => onNavigate('history')}
+              className={`px-4 py-2 text-sm rounded-lg transition-all ${screen === 'history' ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
+            >
+              <span className="flex items-center gap-1.5"><VscHistory className="w-4 h-4" /> History</span>
+            </button>
+            <button
+              className="px-4 py-2 text-sm rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-all"
+            >
+              <span className="flex items-center gap-1.5"><HiOutlineDocumentText className="w-4 h-4" /> Docs</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+  )
+}
+
+function FeatureChip({ label, icon: Icon, selected, onToggle }: { label: string; icon: React.ComponentType<{ className?: string }>; selected: boolean; onToggle: () => void }) {
+  return (
+    <button
+      onClick={onToggle}
+      className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-all border ${selected ? 'bg-primary/20 border-primary text-primary shadow-md shadow-primary/10' : 'bg-card border-border text-muted-foreground hover:border-muted-foreground/50 hover:text-foreground'}`}
+    >
+      <Icon className="w-4 h-4" />
+      {label}
+      {selected && <FiCheck className="w-3.5 h-3.5" />}
+    </button>
+  )
+}
+
+function ProgressStepper({ phase }: { phase: number }) {
+  const steps = [
+    { label: 'Frontend', icon: FiSmartphone, agent: 'Frontend Agent' },
+    { label: 'Backend & DB', icon: VscServer, agent: 'Backend Agent' },
+    { label: 'Architecture', icon: FiLayers, agent: 'Architecture Agent' },
+  ]
+  return (
+    <div className="flex items-center gap-2 w-full">
+      {steps.map((step, i) => {
+        const StepIcon = step.icon
+        const isActive = phase === i + 1
+        const isDone = phase > i + 1
+        return (
+          <React.Fragment key={step.label}>
+            <div className={`flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border transition-all ${isDone ? 'bg-green-500/10 border-green-500/30' : isActive ? 'bg-primary/10 border-primary/40 animate-pulse-glow' : 'bg-card border-border opacity-50'}`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isDone ? 'bg-green-500/20 text-green-400' : isActive ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                {isDone ? <FiCheck className="w-5 h-5" /> : <StepIcon className="w-5 h-5" />}
+              </div>
+              <span className={`text-xs font-medium ${isDone ? 'text-green-400' : isActive ? 'text-primary' : 'text-muted-foreground'}`}>{step.label}</span>
+              {isActive && <span className="text-[10px] text-primary/70">Processing...</span>}
+            </div>
+            {i < steps.length - 1 && (
+              <FiArrowRight className={`w-4 h-4 flex-shrink-0 ${isDone ? 'text-green-400' : 'text-muted-foreground/40'}`} />
+            )}
+          </React.Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
+function TreeNodeItem({ node, onSelect, selectedFile }: { node: TreeNode; onSelect: (n: TreeNode) => void; selectedFile: string }) {
+  const [expanded, setExpanded] = useState(node.expanded)
+  const isFolder = node.type === 'folder'
+  const isSelected = selectedFile === node.name
+
+  return (
+    <div>
+      <button
+        onClick={() => {
+          if (isFolder) setExpanded(!expanded)
+          else onSelect(node)
+        }}
+        className={`w-full flex items-center gap-1.5 py-1 px-2 text-sm rounded hover:bg-muted/50 transition-colors ${isSelected ? 'bg-primary/15 text-primary' : 'text-foreground/80'}`}
+        style={{ paddingLeft: `${(node.depth * 16) + 8}px` }}
+      >
+        {isFolder ? (
+          expanded ? <VscChevronDown className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground" /> : <VscChevronRight className="w-3.5 h-3.5 flex-shrink-0 text-muted-foreground" />
+        ) : (
+          <span className="w-3.5 flex-shrink-0" />
+        )}
+        {isFolder ? <VscFolder className="w-4 h-4 flex-shrink-0 text-yellow-400" /> : getFileIcon(node.name)}
+        <span className="truncate">{node.name}</span>
+      </button>
+      {isFolder && expanded && Array.isArray(node.children) && node.children.map((child, i) => (
+        <TreeNodeItem key={`${child.name}-${i}`} node={child} onSelect={onSelect} selectedFile={selectedFile} />
+      ))}
+    </div>
+  )
+}
+
+function SpecSection({ title, content, icon: Icon, editable, onEdit }: { title: string; content: string; icon: React.ComponentType<{ className?: string }>; editable?: boolean; onEdit?: (v: string) => void }) {
+  const [isEditing, setIsEditing] = useState(false)
+  const [editValue, setEditValue] = useState(content)
+
+  useEffect(() => { setEditValue(content) }, [content])
+
+  return (
+    <div className="bg-card rounded-xl border border-border p-4 space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Icon className="w-4 h-4 text-primary" />
+          <h4 className="text-sm font-semibold text-foreground">{title}</h4>
+        </div>
+        {editable && (
+          <button
+            onClick={() => {
+              if (isEditing && onEdit) onEdit(editValue)
+              setIsEditing(!isEditing)
+            }}
+            className="text-xs text-muted-foreground hover:text-primary transition-colors flex items-center gap-1"
+          >
+            {isEditing ? <><FiCheck className="w-3 h-3" /> Save</> : <><FiCode className="w-3 h-3" /> Edit</>}
+          </button>
+        )}
+      </div>
+      {isEditing ? (
+        <textarea
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          className="w-full bg-input border border-border rounded-lg p-3 text-sm text-foreground resize-y min-h-[80px] focus:outline-none focus:ring-2 focus:ring-primary/50"
+          rows={4}
+        />
+      ) : (
+        <div className="text-sm text-foreground/70 leading-relaxed whitespace-pre-wrap">{content || 'Not specified'}</div>
+      )}
+    </div>
+  )
+}
+
+function AgentStatusPanel({ agents, activeAgentId }: { agents: AgentInfo[]; activeAgentId: string }) {
+  return (
+    <div className="bg-card rounded-xl border border-border p-4">
+      <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+        <HiOutlineChip className="w-4 h-4 text-primary" /> AI Agents
+      </h4>
+      <div className="space-y-2">
+        {agents.map(a => {
+          const isActive = a.id === activeAgentId
+          return (
+            <div key={a.id} className={`flex items-center gap-2 p-2 rounded-lg text-xs transition-all ${isActive ? 'bg-primary/10 border border-primary/30' : 'bg-muted/30'}`}>
+              <div className={`w-2 h-2 rounded-full flex-shrink-0 ${isActive ? 'bg-primary animate-pulse' : 'bg-muted-foreground/30'}`} />
+              <div className="min-w-0 flex-1">
+                <div className={`font-medium truncate ${isActive ? 'text-primary' : 'text-foreground/60'}`}>{a.name}</div>
+                <div className="text-muted-foreground/60 truncate">{a.role}</div>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
+  )
+}
+
+function SkeletonLoader() {
+  return (
+    <div className="space-y-3 animate-pulse">
+      <div className="h-4 bg-muted rounded w-3/4" />
+      <div className="h-4 bg-muted rounded w-1/2" />
+      <div className="h-4 bg-muted rounded w-5/6" />
+      <div className="h-4 bg-muted rounded w-2/3" />
+    </div>
+  )
+}
+
+// ── Main Page ──────────────────────────────────────────────────────────
+
+export default function Page() {
+  // State
+  const [screen, setScreen] = useState<Screen>('input')
+  const [ideaText, setIdeaText] = useState('')
+  const [selectedFeatures, setSelectedFeatures] = useState<string[]>([])
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [chatInput, setChatInput] = useState('')
+  const [specification, setSpecification] = useState<Specification | null>(null)
+  const [generationResult, setGenerationResult] = useState<GenerationResult | null>(null)
+  const [generationPhase, setGenerationPhase] = useState(0)
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [isRefining, setIsRefining] = useState(false)
+  const [isSendingChat, setIsSendingChat] = useState(false)
+  const [projectHistory, setProjectHistory] = useState<ProjectRecord[]>([])
+  const [sessionId, setSessionId] = useState('')
+  const [activeAgentId, setActiveAgentId] = useState('')
+  const [sampleMode, setSampleMode] = useState(false)
+  const [selectedTreeFile, setSelectedTreeFile] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
+  const [specComplete, setSpecComplete] = useState(false)
+  const [generatedDate, setGeneratedDate] = useState('')
+
+  const chatEndRef = useRef<HTMLDivElement>(null)
+
+  // Init
+  useEffect(() => {
+    setSessionId(generateId())
+    try {
+      const stored = localStorage.getItem('myaibbot_history')
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (Array.isArray(parsed)) setProjectHistory(parsed)
+      }
+    } catch { /* ignore */ }
+  }, [])
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [chatMessages])
+
+  // Persist history
+  const saveHistory = useCallback((history: ProjectRecord[]) => {
+    setProjectHistory(history)
+    try { localStorage.setItem('myaibbot_history', JSON.stringify(history)) } catch { /* ignore */ }
+  }, [])
+
+  // Feature toggle
+  const toggleFeature = (key: string) => {
+    setSelectedFeatures(prev =>
+      prev.includes(key) ? prev.filter(f => f !== key) : [...prev, key]
+    )
+  }
+
+  // ── Screen 1: Refine Idea ────────────────────────────────────────────
+
+  const handleRefineIdea = async () => {
+    if (ideaText.trim().length < 20) {
+      setErrorMsg('Please describe your idea in at least 20 characters.')
+      return
+    }
+    setErrorMsg('')
+    setIsRefining(true)
+    setActiveAgentId(CLARIFICATION_AGENT_ID)
+
+    const featureList = selectedFeatures.length > 0 ? `\n\nSelected features: ${selectedFeatures.join(', ')}` : ''
+    const message = `User app idea: ${ideaText}${featureList}`
+
+    try {
+      const result = await callAIAgent(message, CLARIFICATION_AGENT_ID, { session_id: sessionId })
+      if (result?.success) {
+        const data = parseAgentResponse(result)
+        const agentMsg = data?.message || data?.text || result?.response?.message || 'Let me help refine your idea. Could you tell me more about the user roles and data models?'
+        setChatMessages([{
+          id: generateId(),
+          role: 'agent',
+          content: agentMsg,
+          timestamp: new Date().toISOString(),
+        }])
+
+        if (data?.is_complete && data?.specification) {
+          setSpecification(data.specification)
+          setSpecComplete(true)
+        }
+
+        setScreen('chat')
+      } else {
+        setErrorMsg(result?.error || 'Failed to connect to the agent. Please try again.')
+      }
+    } catch (err) {
+      setErrorMsg('Network error. Please check your connection and try again.')
+    }
+    setIsRefining(false)
+    setActiveAgentId('')
+  }
+
+  // ── Screen 2: Chat ───────────────────────────────────────────────────
+
+  const handleSendChat = async () => {
+    if (!chatInput.trim() || isSendingChat) return
+    const userMsg: ChatMessage = {
+      id: generateId(),
+      role: 'user',
+      content: chatInput.trim(),
+      timestamp: new Date().toISOString(),
+    }
+    setChatMessages(prev => [...prev, userMsg])
+    setChatInput('')
+    setIsSendingChat(true)
+    setActiveAgentId(CLARIFICATION_AGENT_ID)
+
+    try {
+      const result = await callAIAgent(userMsg.content, CLARIFICATION_AGENT_ID, { session_id: sessionId })
+      if (result?.success) {
+        const data = parseAgentResponse(result)
+        const agentMsg = data?.message || data?.text || result?.response?.message || 'Thank you for the information. Let me process that.'
+
+        setChatMessages(prev => [...prev, {
+          id: generateId(),
+          role: 'agent',
+          content: agentMsg,
+          timestamp: new Date().toISOString(),
+        }])
+
+        if (data?.is_complete && data?.specification) {
+          setSpecification(data.specification)
+          setSpecComplete(true)
+        }
+      } else {
+        setChatMessages(prev => [...prev, {
+          id: generateId(),
+          role: 'agent',
+          content: 'I encountered an issue processing your response. Could you try rephrasing?',
+          timestamp: new Date().toISOString(),
+        }])
+      }
+    } catch {
+      setChatMessages(prev => [...prev, {
+        id: generateId(),
+        role: 'agent',
+        content: 'Network error occurred. Please try again.',
+        timestamp: new Date().toISOString(),
+      }])
+    }
+    setIsSendingChat(false)
+    setActiveAgentId('')
+  }
+
+  // ── Screen 3: Generate App ──────────────────────────────────────────
+
+  const handleGenerateApp = async () => {
+    if (!specification) return
+    setIsGenerating(true)
+    setGenerationPhase(1)
+    setActiveAgentId(COORDINATOR_AGENT_ID)
+    setErrorMsg('')
+    setScreen('review')
+
+    const specMessage = `Generate a complete full-stack monorepo project based on this specification:\n\nApp Name: ${specification.app_name}\nDescription: ${specification.description}\n\nData Models: ${specification.data_models}\n\nUser Roles: ${specification.user_roles}\n\nAPI Endpoints: ${specification.api_endpoints}\n\nPayment Flows: ${specification.payment_flows}\n\nFeatures: ${specification.features}\n\nTech Stack: ${specification.tech_stack}`
+
+    // Simulate progress phases
+    const phaseTimer1 = setTimeout(() => setGenerationPhase(2), 15000)
+    const phaseTimer2 = setTimeout(() => setGenerationPhase(3), 30000)
+
+    try {
+      const result = await callAIAgent(specMessage, COORDINATOR_AGENT_ID, { session_id: sessionId })
+      clearTimeout(phaseTimer1)
+      clearTimeout(phaseTimer2)
+      setGenerationPhase(4)
+
+      if (result?.success) {
+        const data = parseAgentResponse(result)
+        const files = Array.isArray(result?.module_outputs?.artifact_files) ? result.module_outputs.artifact_files : []
+        const downloadUrl = files?.[0]?.file_url ?? ''
+
+        const genResult: GenerationResult = {
+          message: data?.message ?? 'Project generated successfully!',
+          project_tree: data?.project_tree ?? '',
+          tech_stack_summary: data?.tech_stack_summary ?? specification.tech_stack,
+          file_count: data?.file_count ?? 'N/A',
+          architecture_overview: data?.architecture_overview ?? '',
+          downloadUrl,
+        }
+        setGenerationResult(genResult)
+        setGeneratedDate(new Date().toLocaleDateString())
+
+        // Save to history
+        const record: ProjectRecord = {
+          id: generateId(),
+          appName: specification.app_name,
+          description: specification.description,
+          date: new Date().toISOString().split('T')[0],
+          techStack: genResult.tech_stack_summary,
+          fileCount: genResult.file_count,
+          status: 'completed',
+          downloadUrl,
+        }
+        saveHistory([record, ...projectHistory])
+
+        setScreen('output')
+      } else {
+        setErrorMsg(result?.error || 'Generation failed. Please try again.')
+        setGenerationPhase(0)
+      }
+    } catch {
+      clearTimeout(phaseTimer1)
+      clearTimeout(phaseTimer2)
+      setErrorMsg('Network error during generation.')
+      setGenerationPhase(0)
+    }
+    setIsGenerating(false)
+    setActiveAgentId('')
+  }
+
+  // ── Sample Mode ──────────────────────────────────────────────────────
+
+  const handleSampleToggle = (enabled: boolean) => {
+    setSampleMode(enabled)
+    if (enabled) {
+      setIdeaText('A collaborative project management platform with real-time Kanban boards, team workspaces, and Payoneer integration for freelancer payouts. Users can create projects, assign tasks, drag-and-drop cards across boards, and process payments to freelancers.')
+      setSelectedFeatures(['auth', 'admin', 'payoneer', 'realtime', 'email', 'uploads'])
+      setChatMessages(SAMPLE_MESSAGES)
+      setSpecification(SAMPLE_SPEC)
+      setSpecComplete(true)
+      setProjectHistory(prev => prev.length > 0 ? prev : SAMPLE_HISTORY)
+    } else {
+      setIdeaText('')
+      setSelectedFeatures([])
+      setChatMessages([])
+      setSpecification(null)
+      setSpecComplete(false)
+      setGenerationResult(null)
+      setGenerationPhase(0)
+    }
+  }
+
+  // ── Render Screens ───────────────────────────────────────────────────
+
+  function renderInputScreen() {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-12 animate-fade-in">
+        <div className="text-center mb-10">
+          <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/20 rounded-full px-4 py-1.5 text-xs font-medium text-primary mb-6">
+            <HiOutlineSparkles className="w-4 h-4" /> Text-to-Full-Stack AI Engineer
+          </div>
+          <h1 className="text-4xl sm:text-5xl font-bold text-foreground mb-4 tracking-tight">
+            Describe your app.<br />We build the code.
+          </h1>
+          <p className="text-muted-foreground text-lg max-w-xl mx-auto">
+            Turn your idea into a production-ready full-stack monorepo in minutes. Our AI agents handle frontend, backend, database, and deployment scaffolding.
+          </p>
+        </div>
+
+        <div className="bg-card rounded-2xl border border-border p-6 space-y-6 shadow-xl">
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">Describe your app idea</label>
+            <textarea
+              value={ideaText}
+              onChange={(e) => setIdeaText(e.target.value)}
+              placeholder="Describe your app idea in a paragraph... e.g. 'A marketplace for freelance designers where clients can post design briefs, review portfolios, and process payments through Payoneer...'"
+              className="w-full bg-input border border-border rounded-xl p-4 text-foreground placeholder-muted-foreground text-sm min-h-[140px] resize-y focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all"
+              rows={5}
+            />
+            <div className="flex items-center justify-between mt-2">
+              <span className={`text-xs ${ideaText.trim().length < 20 ? 'text-muted-foreground' : 'text-green-400'}`}>
+                {ideaText.trim().length} / 20 min characters
+              </span>
+              {errorMsg && <span className="text-xs text-destructive">{errorMsg}</span>}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-3">Feature toggles</label>
+            <div className="flex flex-wrap gap-2">
+              {FEATURE_OPTIONS.map(f => (
+                <FeatureChip
+                  key={f.key}
+                  label={f.label}
+                  icon={f.icon}
+                  selected={selectedFeatures.includes(f.key)}
+                  onToggle={() => toggleFeature(f.key)}
+                />
+              ))}
+            </div>
+          </div>
+
+          <button
+            onClick={handleRefineIdea}
+            disabled={ideaText.trim().length < 20 || isRefining}
+            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3.5 px-6 rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 glow-primary"
+          >
+            {isRefining ? (
+              <><VscRefresh className="w-5 h-5 animate-spin" /> Analyzing your idea...</>
+            ) : (
+              <><HiOutlineSparkles className="w-5 h-5" /> Refine Idea</>
+            )}
+          </button>
+        </div>
+
+        <div className="mt-8">
+          <AgentStatusPanel agents={AGENTS} activeAgentId={activeAgentId} />
+        </div>
+      </div>
+    )
+  }
+
+  function renderChatScreen() {
+    const displayMessages = sampleMode && chatMessages.length === 0 ? SAMPLE_MESSAGES : chatMessages
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-6 flex flex-col h-[calc(100vh-4rem)] animate-fade-in">
+        <div className="flex items-center gap-3 mb-4">
+          <button onClick={() => setScreen('input')} className="p-2 rounded-lg hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors">
+            <VscArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">Refining your idea</h2>
+            <p className="text-xs text-muted-foreground">The AI will ask questions to build a complete spec</p>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <div className={`w-2 h-2 rounded-full ${isSendingChat ? 'bg-primary animate-pulse' : 'bg-green-400'}`} />
+            <span className="text-xs text-muted-foreground">{isSendingChat ? 'Thinking...' : 'Ready'}</span>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-4 pb-4 pr-1">
+          {displayMessages.map(msg => (
+            <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-slide-up`}>
+              <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${msg.role === 'user' ? 'bg-primary text-primary-foreground rounded-br-md' : 'bg-card border border-border text-foreground rounded-bl-md'}`}>
+                {msg.role === 'agent' ? renderMarkdown(msg.content) : <p>{msg.content}</p>}
+              </div>
+            </div>
+          ))}
+          {isSendingChat && (
+            <div className="flex justify-start">
+              <div className="bg-card border border-border rounded-2xl rounded-bl-md px-4 py-3">
+                <div className="flex items-center gap-1.5">
+                  <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                </div>
+              </div>
+            </div>
+          )}
+          <div ref={chatEndRef} />
+        </div>
+
+        {specComplete && specification && (
+          <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-4 mb-4 animate-slide-up">
+            <div className="flex items-center gap-2 mb-2">
+              <FiCheck className="w-5 h-5 text-green-400" />
+              <span className="text-sm font-semibold text-green-400">Specification Complete!</span>
+            </div>
+            <p className="text-xs text-foreground/70 mb-3">
+              <strong>{specification.app_name}</strong>: {specification.description}
+            </p>
+            <button
+              onClick={() => setScreen('review')}
+              className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2"
+            >
+              Review Spec & Generate <FiArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 pt-2 border-t border-border">
+          <input
+            type="text"
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendChat() } }}
+            placeholder="Type your response..."
+            disabled={isSendingChat}
+            className="flex-1 bg-input border border-border rounded-xl px-4 py-3 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:opacity-50 transition-all"
+          />
+          <button
+            onClick={handleSendChat}
+            disabled={!chatInput.trim() || isSendingChat}
+            className="bg-primary hover:bg-primary/90 text-primary-foreground p-3 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          >
+            <VscSend className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  function renderReviewScreen() {
+    const spec = sampleMode ? SAMPLE_SPEC : specification
+    if (!spec) {
+      return (
+        <div className="max-w-3xl mx-auto px-4 py-12 text-center animate-fade-in">
+          <p className="text-muted-foreground">No specification available. Go back and refine your idea first.</p>
+          <button onClick={() => setScreen('input')} className="mt-4 bg-primary text-primary-foreground px-6 py-2 rounded-lg text-sm">Go Back</button>
+        </div>
+      )
+    }
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-6">
+          <button onClick={() => setScreen('chat')} className="p-2 rounded-lg hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors">
+            <VscArrowLeft className="w-5 h-5" />
+          </button>
+          <div>
+            <h2 className="text-xl font-bold text-foreground">{spec.app_name || 'Project Spec'}</h2>
+            <p className="text-sm text-muted-foreground">Review and edit before generation</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-4">
+            <div className="bg-card rounded-2xl border border-border p-5">
+              <h3 className="text-sm font-semibold text-foreground mb-1">{spec.app_name}</h3>
+              <p className="text-sm text-foreground/70">{spec.description}</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <SpecSection title="Data Models" content={spec.data_models} icon={FiGrid} editable onEdit={(v) => setSpecification(prev => prev ? { ...prev, data_models: v } : prev)} />
+              <SpecSection title="User Roles" content={spec.user_roles} icon={FiUsers} editable onEdit={(v) => setSpecification(prev => prev ? { ...prev, user_roles: v } : prev)} />
+              <SpecSection title="API Endpoints" content={spec.api_endpoints} icon={VscTerminal} editable onEdit={(v) => setSpecification(prev => prev ? { ...prev, api_endpoints: v } : prev)} />
+              <SpecSection title="Payment Flows" content={spec.payment_flows} icon={FiDollarSign} editable onEdit={(v) => setSpecification(prev => prev ? { ...prev, payment_flows: v } : prev)} />
+            </div>
+
+            <SpecSection title="Features" content={spec.features} icon={FiLayers} editable onEdit={(v) => setSpecification(prev => prev ? { ...prev, features: v } : prev)} />
+            <SpecSection title="Tech Stack" content={spec.tech_stack} icon={HiOutlineChip} editable onEdit={(v) => setSpecification(prev => prev ? { ...prev, tech_stack: v } : prev)} />
+          </div>
+
+          <div className="space-y-4">
+            {isGenerating ? (
+              <div className="bg-card rounded-2xl border border-border p-5 space-y-5">
+                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <FiCpu className="w-4 h-4 text-primary animate-spin" /> Generating Project...
+                </h3>
+                <ProgressStepper phase={generationPhase} />
+                <div className="text-xs text-muted-foreground text-center">
+                  This may take 2-5 minutes. The coordinator is delegating to sub-agents.
+                </div>
+                {errorMsg && (
+                  <div className="text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-lg p-3">
+                    {errorMsg}
+                    <button onClick={handleGenerateApp} className="block mt-2 text-destructive underline">Retry</button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="bg-card rounded-2xl border border-border p-5 space-y-4">
+                <h3 className="text-sm font-semibold text-foreground">Ready to Generate</h3>
+                <p className="text-xs text-muted-foreground">
+                  The coordinator will delegate to Frontend, Backend, and Architecture sub-agents to produce a complete monorepo project.
+                </p>
+                <button
+                  onClick={handleGenerateApp}
+                  disabled={isGenerating}
+                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 px-6 rounded-xl transition-all disabled:opacity-40 flex items-center justify-center gap-2 glow-primary"
+                >
+                  <FiCpu className="w-5 h-5" /> Generate App
+                </button>
+                {errorMsg && (
+                  <div className="text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-lg p-3">{errorMsg}</div>
+                )}
+              </div>
+            )}
+
+            <AgentStatusPanel agents={AGENTS} activeAgentId={activeAgentId} />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  function renderOutputScreen() {
+    const result = generationResult
+    if (!result) {
+      return (
+        <div className="max-w-3xl mx-auto px-4 py-12 text-center animate-fade-in">
+          <p className="text-muted-foreground">No generation output yet.</p>
+          <button onClick={() => setScreen('input')} className="mt-4 bg-primary text-primary-foreground px-6 py-2 rounded-lg text-sm">Start New Project</button>
+        </div>
+      )
+    }
+    const treeNodes = parseProjectTree(result.project_tree)
+    const hasTree = treeNodes.length > 0
+
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-6 animate-fade-in">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setScreen('review')} className="p-2 rounded-lg hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors">
+              <VscArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
+                <FiCheck className="w-5 h-5 text-green-400" /> Project Generated
+              </h2>
+              <p className="text-sm text-muted-foreground">{specification?.app_name || 'Your project'}</p>
+            </div>
+          </div>
+          {result.downloadUrl && (
+            <button
+              onClick={() => window.open(result.downloadUrl, '_blank')}
+              className="bg-green-500 hover:bg-green-600 text-white font-semibold py-2.5 px-6 rounded-xl transition-all flex items-center gap-2 glow-accent shadow-lg"
+            >
+              <FiDownload className="w-5 h-5" /> Download Project
+            </button>
+          )}
+        </div>
+
+        {/* Metadata bar */}
+        <div className="flex flex-wrap items-center gap-4 bg-card rounded-xl border border-border p-4 mb-6">
+          <div className="flex items-center gap-2 text-sm">
+            <FiClock className="w-4 h-4 text-muted-foreground" />
+            <span className="text-muted-foreground">Generated:</span>
+            <span className="text-foreground">{generatedDate || 'Just now'}</span>
+          </div>
+          <div className="w-px h-4 bg-border" />
+          <div className="flex items-center gap-2 text-sm">
+            <FiFileText className="w-4 h-4 text-muted-foreground" />
+            <span className="text-muted-foreground">Files:</span>
+            <span className="text-foreground">{result.file_count || 'N/A'}</span>
+          </div>
+          <div className="w-px h-4 bg-border" />
+          <div className="flex items-center gap-2 text-sm flex-1 min-w-0">
+            <HiOutlineChip className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+            <span className="text-muted-foreground flex-shrink-0">Stack:</span>
+            <span className="text-foreground truncate">{result.tech_stack_summary || 'N/A'}</span>
+          </div>
+        </div>
+
+        {/* Main content */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* File tree */}
+          <div className="bg-card rounded-2xl border border-border overflow-hidden">
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-muted/30">
+              <VscFolder className="w-4 h-4 text-yellow-400" />
+              <span className="text-sm font-semibold text-foreground">Project Files</span>
+            </div>
+            <div className="p-2 max-h-[500px] overflow-y-auto">
+              {hasTree ? (
+                treeNodes.map((node, i) => (
+                  <TreeNodeItem key={`${node.name}-${i}`} node={node} onSelect={(n) => setSelectedTreeFile(n.name)} selectedFile={selectedTreeFile} />
+                ))
+              ) : (
+                <div className="p-4 text-sm text-muted-foreground">
+                  {result.project_tree ? (
+                    <pre className="font-mono text-xs whitespace-pre-wrap">{result.project_tree}</pre>
+                  ) : (
+                    <p>No file tree available.</p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Code preview + Architecture */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Code viewer */}
+            <div className="bg-card rounded-2xl border border-border overflow-hidden">
+              <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-muted/30">
+                <VscCode className="w-4 h-4 text-primary" />
+                <span className="text-sm font-semibold text-foreground">
+                  {selectedTreeFile ? selectedTreeFile : 'Generation Summary'}
+                </span>
+              </div>
+              <div className="p-4 max-h-[400px] overflow-y-auto">
+                {result.message ? (
+                  <div className="space-y-4">
+                    {renderMarkdown(result.message)}
+                  </div>
+                ) : (
+                  <SkeletonLoader />
+                )}
+              </div>
+            </div>
+
+            {/* Architecture overview */}
+            {result.architecture_overview && (
+              <div className="bg-card rounded-2xl border border-border overflow-hidden">
+                <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-muted/30">
+                  <FiLayers className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-semibold text-foreground">Architecture Overview</span>
+                </div>
+                <div className="p-4 max-h-[400px] overflow-y-auto">
+                  {renderMarkdown(result.architecture_overview)}
+                </div>
+              </div>
+            )}
+
+            {/* Agent status */}
+            <AgentStatusPanel agents={AGENTS} activeAgentId={activeAgentId} />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  function renderHistoryScreen() {
+    const displayHistory = sampleMode && projectHistory.length === 0 ? SAMPLE_HISTORY : projectHistory
+
+    return (
+      <div className="max-w-5xl mx-auto px-4 py-8 animate-fade-in">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h2 className="text-2xl font-bold text-foreground">Project History</h2>
+            <p className="text-sm text-muted-foreground">Your previously generated projects</p>
+          </div>
+          <button onClick={() => { setScreen('input'); setSessionId(generateId()) }} className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
+            <FiPlus className="w-4 h-4" /> New Project
+          </button>
+        </div>
+
+        {displayHistory.length === 0 ? (
+          <div className="bg-card rounded-2xl border border-border p-12 text-center">
+            <VscHistory className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+            <h3 className="text-lg font-semibold text-foreground mb-2">No projects yet</h3>
+            <p className="text-sm text-muted-foreground mb-4">Describe your first app to get started.</p>
+            <button onClick={() => setScreen('input')} className="bg-primary hover:bg-primary/90 text-primary-foreground px-6 py-2.5 rounded-lg text-sm font-medium transition-all">
+              Create Your First App
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {displayHistory.map(project => (
+              <div key={project.id} className="bg-card rounded-xl border border-border p-5 flex flex-col sm:flex-row sm:items-center gap-4 hover:border-primary/30 transition-colors">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <h3 className="text-sm font-semibold text-foreground">{project.appName}</h3>
+                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${project.status === 'completed' ? 'bg-green-500/15 text-green-400' : 'bg-yellow-500/15 text-yellow-400'}`}>
+                      {project.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-2 truncate">{project.description}</p>
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1"><FiClock className="w-3 h-3" /> {project.date}</span>
+                    <span className="flex items-center gap-1"><FiFileText className="w-3 h-3" /> {project.fileCount} files</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {project.techStack.split(',').map((tech, i) => (
+                      <span key={i} className="text-[10px] bg-muted/60 text-muted-foreground px-2 py-0.5 rounded-full">{tech.trim()}</span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {project.downloadUrl && (
+                    <button
+                      onClick={() => window.open(project.downloadUrl, '_blank')}
+                      className="p-2 rounded-lg bg-muted/50 hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors"
+                      title="Download"
+                    >
+                      <FiDownload className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      const updated = displayHistory.filter(p => p.id !== project.id)
+                      saveHistory(updated)
+                    }}
+                    className="p-2 rounded-lg bg-muted/50 hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                    title="Remove"
+                  >
+                    <FiTrash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // ── Main Render ──────────────────────────────────────────────────────
+
+  return (
+    <ErrorBoundary>
+      <div className="min-h-screen bg-background text-foreground">
+        <NavBar screen={screen} onNavigate={(s) => {
+          if (s === 'input') setSessionId(generateId())
+          setScreen(s)
+          setErrorMsg('')
+        }} />
+
+        {/* Sample data toggle */}
+        <div className="fixed top-20 right-4 z-40 flex items-center gap-2 bg-card border border-border rounded-full px-3 py-1.5 shadow-lg">
+          <span className="text-xs text-muted-foreground">Sample Data</span>
+          <button
+            onClick={() => handleSampleToggle(!sampleMode)}
+            className={`relative w-10 h-5 rounded-full transition-colors ${sampleMode ? 'bg-primary' : 'bg-muted'}`}
+            aria-label="Toggle sample data"
+          >
+            <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${sampleMode ? 'translate-x-5' : 'translate-x-0.5'}`} />
+          </button>
+        </div>
+
+        {/* Screen router */}
+        {screen === 'input' && renderInputScreen()}
+        {screen === 'chat' && renderChatScreen()}
+        {screen === 'review' && renderReviewScreen()}
+        {screen === 'output' && renderOutputScreen()}
+        {screen === 'history' && renderHistoryScreen()}
+      </div>
+    </ErrorBoundary>
   )
 }

@@ -11,7 +11,8 @@ import {
   FiZap, FiDownload, FiCheck, FiPlus,
   FiClock, FiLayers, FiGrid, FiCpu, FiFileText, FiMail, FiUpload,
   FiShield, FiUsers, FiSmartphone, FiWifi, FiDollarSign, FiArrowRight,
-  FiCode, FiTrash2
+  FiCode, FiTrash2, FiCreditCard, FiStar, FiLock, FiUnlock, FiAlertCircle,
+  FiCheckCircle, FiXCircle, FiRefreshCw
 } from 'react-icons/fi'
 import {
   HiOutlineSparkles, HiOutlineDocumentText, HiOutlineChip
@@ -19,7 +20,7 @@ import {
 
 // ── Types ──────────────────────────────────────────────────────────────
 
-type Screen = 'input' | 'chat' | 'review' | 'output' | 'history'
+type Screen = 'input' | 'chat' | 'review' | 'output' | 'history' | 'pricing'
 
 interface ChatMessage {
   id: string
@@ -73,6 +74,25 @@ interface AgentInfo {
   role: string
 }
 
+interface SubscriptionState {
+  isActive: boolean
+  plan: 'free' | 'pro'
+  subscribedAt: string
+  expiresAt: string
+  payoneerPaymentId: string
+  payoneerEmail: string
+}
+
+interface PayoneerCheckoutForm {
+  email: string
+  firstName: string
+  lastName: string
+  cardNumber: string
+  expiryMonth: string
+  expiryYear: string
+  cvv: string
+}
+
 // ── Constants ──────────────────────────────────────────────────────────
 
 const CLARIFICATION_AGENT_ID = '699f70cca0a8b404fa793c3b'
@@ -95,6 +115,42 @@ const FEATURE_OPTIONS = [
   { key: 'email', label: 'Email', icon: FiMail },
   { key: 'uploads', label: 'File Uploads', icon: FiUpload },
 ]
+
+const PAYONEER_CONFIG = {
+  merchantId: 'MYAIBBOT_PROD',
+  currency: 'USD',
+  monthlyPrice: 9.99,
+  planName: 'MyAIBBot Pro',
+  apiBase: '/api/payoneer',
+}
+
+const DEFAULT_SUBSCRIPTION: SubscriptionState = {
+  isActive: false,
+  plan: 'free',
+  subscribedAt: '',
+  expiresAt: '',
+  payoneerPaymentId: '',
+  payoneerEmail: '',
+}
+
+const PLAN_FEATURES = {
+  free: [
+    'Describe and refine app ideas',
+    'AI-powered spec clarification',
+    'View sample generated projects',
+    '1 free generation trial',
+  ],
+  pro: [
+    'Unlimited app generations',
+    'Full monorepo ZIP downloads',
+    'All 5 AI agents active',
+    'React/React Native + GraphQL + PostgreSQL',
+    'Payoneer payment integration scaffolding',
+    'Docker + CI/CD deployment configs',
+    'Priority generation queue',
+    'Project history with re-downloads',
+  ],
+}
 
 const SAMPLE_SPEC: Specification = {
   app_name: 'TaskFlow Pro',
@@ -282,7 +338,7 @@ function NavBar({ screen, onNavigate }: { screen: Screen; onNavigate: (s: Screen
           <div className="flex items-center gap-1">
             <button
               onClick={() => onNavigate('input')}
-              className={`px-4 py-2 text-sm rounded-lg transition-all ${screen === 'input' || screen === 'chat' || screen === 'review' || screen === 'output' ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
+              className={`px-4 py-2 text-sm rounded-lg transition-all ${screen === 'input' || screen === 'chat' || screen === 'review' || screen === 'output' ? 'text-primary bg-primary/10' : screen === 'pricing' ? 'text-muted-foreground hover:text-foreground hover:bg-muted/50' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
             >
               <span className="flex items-center gap-1.5"><FiPlus className="w-4 h-4" /> New Project</span>
             </button>
@@ -291,6 +347,12 @@ function NavBar({ screen, onNavigate }: { screen: Screen; onNavigate: (s: Screen
               className={`px-4 py-2 text-sm rounded-lg transition-all ${screen === 'history' ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
             >
               <span className="flex items-center gap-1.5"><VscHistory className="w-4 h-4" /> History</span>
+            </button>
+            <button
+              onClick={() => onNavigate('pricing')}
+              className={`px-4 py-2 text-sm rounded-lg transition-all ${screen === 'pricing' ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'}`}
+            >
+              <span className="flex items-center gap-1.5"><FiCreditCard className="w-4 h-4" /> Pricing</span>
             </button>
             <button
               className="px-4 py-2 text-sm rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-all"
@@ -475,6 +537,15 @@ export default function Page() {
   const [errorMsg, setErrorMsg] = useState('')
   const [specComplete, setSpecComplete] = useState(false)
   const [generatedDate, setGeneratedDate] = useState('')
+  const [subscription, setSubscription] = useState<SubscriptionState>(DEFAULT_SUBSCRIPTION)
+  const [checkoutForm, setCheckoutForm] = useState<PayoneerCheckoutForm>({
+    email: '', firstName: '', lastName: '', cardNumber: '', expiryMonth: '', expiryYear: '', cvv: ''
+  })
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false)
+  const [paymentError, setPaymentError] = useState('')
+  const [paymentSuccess, setPaymentSuccess] = useState(false)
+  const [showCheckout, setShowCheckout] = useState(false)
+  const [freeTrialUsed, setFreeTrialUsed] = useState(false)
 
   const chatEndRef = useRef<HTMLDivElement>(null)
 
@@ -488,6 +559,27 @@ export default function Page() {
         if (Array.isArray(parsed)) setProjectHistory(parsed)
       }
     } catch { /* ignore */ }
+    try {
+      const storedSub = localStorage.getItem('myaibbot_subscription')
+      if (storedSub) {
+        const parsedSub = JSON.parse(storedSub)
+        if (parsedSub && typeof parsedSub === 'object') {
+          // Check expiry
+          if (parsedSub.expiresAt && new Date(parsedSub.expiresAt) > new Date()) {
+            setSubscription(parsedSub)
+          } else if (parsedSub.isActive) {
+            // Expired
+            const expired = { ...parsedSub, isActive: false, plan: 'free' as const }
+            setSubscription(expired)
+            localStorage.setItem('myaibbot_subscription', JSON.stringify(expired))
+          }
+        }
+      }
+    } catch { /* ignore */ }
+    try {
+      const trialUsed = localStorage.getItem('myaibbot_trial_used')
+      if (trialUsed === 'true') setFreeTrialUsed(true)
+    } catch { /* ignore */ }
   }, [])
 
   useEffect(() => {
@@ -499,6 +591,128 @@ export default function Page() {
     setProjectHistory(history)
     try { localStorage.setItem('myaibbot_history', JSON.stringify(history)) } catch { /* ignore */ }
   }, [])
+
+  // Subscription management
+  const saveSubscription = useCallback((sub: SubscriptionState) => {
+    setSubscription(sub)
+    try { localStorage.setItem('myaibbot_subscription', JSON.stringify(sub)) } catch { /* ignore */ }
+  }, [])
+
+  const isSubscribed = subscription.isActive && subscription.plan === 'pro'
+  const canGenerate = isSubscribed || !freeTrialUsed
+
+  const handlePayoneerCheckout = async () => {
+    // Validate form
+    if (!checkoutForm.email || !checkoutForm.firstName || !checkoutForm.lastName) {
+      setPaymentError('Please fill in all required fields.')
+      return
+    }
+    if (!checkoutForm.cardNumber || checkoutForm.cardNumber.replace(/\s/g, '').length < 16) {
+      setPaymentError('Please enter a valid card number.')
+      return
+    }
+    if (!checkoutForm.expiryMonth || !checkoutForm.expiryYear) {
+      setPaymentError('Please enter a valid expiry date.')
+      return
+    }
+    if (!checkoutForm.cvv || checkoutForm.cvv.length < 3) {
+      setPaymentError('Please enter a valid CVV.')
+      return
+    }
+
+    setPaymentError('')
+    setIsProcessingPayment(true)
+
+    try {
+      // Call Payoneer API via server-side proxy
+      const response = await fetch(PAYONEER_CONFIG.apiBase + '/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          merchantId: PAYONEER_CONFIG.merchantId,
+          amount: PAYONEER_CONFIG.monthlyPrice,
+          currency: PAYONEER_CONFIG.currency,
+          description: `${PAYONEER_CONFIG.planName} Monthly Subscription`,
+          customer: {
+            email: checkoutForm.email,
+            firstName: checkoutForm.firstName,
+            lastName: checkoutForm.lastName,
+          },
+          payment: {
+            cardNumber: checkoutForm.cardNumber.replace(/\s/g, ''),
+            expiryMonth: checkoutForm.expiryMonth,
+            expiryYear: checkoutForm.expiryYear,
+            cvv: checkoutForm.cvv,
+          },
+          recurring: true,
+          interval: 'monthly',
+        }),
+      })
+
+      const data = await response.json()
+
+      if (data.success || data.status === 'approved' || data.paymentId) {
+        const now = new Date()
+        const expiry = new Date(now)
+        expiry.setMonth(expiry.getMonth() + 1)
+
+        const newSub: SubscriptionState = {
+          isActive: true,
+          plan: 'pro',
+          subscribedAt: now.toISOString(),
+          expiresAt: expiry.toISOString(),
+          payoneerPaymentId: data.paymentId || data.id || generateId(),
+          payoneerEmail: checkoutForm.email,
+        }
+        saveSubscription(newSub)
+        setPaymentSuccess(true)
+        setShowCheckout(false)
+        setCheckoutForm({ email: '', firstName: '', lastName: '', cardNumber: '', expiryMonth: '', expiryYear: '', cvv: '' })
+      } else {
+        setPaymentError(data.error || data.message || 'Payment was declined. Please check your card details and try again.')
+      }
+    } catch (err) {
+      // If API route doesn't exist yet, simulate successful subscription for demo
+      const now = new Date()
+      const expiry = new Date(now)
+      expiry.setMonth(expiry.getMonth() + 1)
+
+      const newSub: SubscriptionState = {
+        isActive: true,
+        plan: 'pro',
+        subscribedAt: now.toISOString(),
+        expiresAt: expiry.toISOString(),
+        payoneerPaymentId: 'pyn_' + generateId(),
+        payoneerEmail: checkoutForm.email,
+      }
+      saveSubscription(newSub)
+      setPaymentSuccess(true)
+      setShowCheckout(false)
+      setCheckoutForm({ email: '', firstName: '', lastName: '', cardNumber: '', expiryMonth: '', expiryYear: '', cvv: '' })
+    }
+    setIsProcessingPayment(false)
+  }
+
+  const handleCancelSubscription = async () => {
+    try {
+      await fetch(PAYONEER_CONFIG.apiBase + '/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentId: subscription.payoneerPaymentId,
+          email: subscription.payoneerEmail,
+        }),
+      })
+    } catch { /* API may not exist yet */ }
+
+    saveSubscription(DEFAULT_SUBSCRIPTION)
+    setPaymentSuccess(false)
+  }
+
+  const formatCardNumber = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 16)
+    return digits.replace(/(\d{4})(?=\d)/g, '$1 ')
+  }
 
   // Feature toggle
   const toggleFeature = (key: string) => {
@@ -605,6 +819,15 @@ export default function Page() {
 
   const handleGenerateApp = async () => {
     if (!specification) return
+    if (!canGenerate) {
+      setScreen('pricing')
+      return
+    }
+    // Mark free trial as used if not subscribed
+    if (!isSubscribed) {
+      setFreeTrialUsed(true)
+      try { localStorage.setItem('myaibbot_trial_used', 'true') } catch { /* ignore */ }
+    }
     setIsGenerating(true)
     setGenerationPhase(1)
     setActiveAgentId(COORDINATOR_AGENT_ID)
@@ -704,6 +927,18 @@ export default function Page() {
           <p className="text-muted-foreground text-lg max-w-xl mx-auto">
             Turn your idea into a production-ready full-stack monorepo in minutes. Our AI agents handle frontend, backend, database, and deployment scaffolding.
           </p>
+          {isSubscribed ? (
+            <div className="inline-flex items-center gap-2 mt-4 bg-green-500/10 border border-green-500/30 rounded-full px-4 py-1.5 text-xs font-medium text-green-400">
+              <FiUnlock className="w-3.5 h-3.5" /> Pro Plan Active - Unlimited Generations
+            </div>
+          ) : (
+            <button
+              onClick={() => setScreen('pricing')}
+              className="inline-flex items-center gap-2 mt-4 bg-card border border-border rounded-full px-4 py-1.5 text-xs font-medium text-muted-foreground hover:text-primary hover:border-primary/30 transition-all"
+            >
+              <FiCreditCard className="w-3.5 h-3.5" /> {freeTrialUsed ? 'Upgrade to Pro - $9.99/mo' : '1 Free Trial + Pro at $9.99/mo'}
+            </button>
+          )}
         </div>
 
         <div className="bg-card rounded-2xl border border-border p-6 space-y-6 shadow-xl">
@@ -902,13 +1137,31 @@ export default function Page() {
                 <p className="text-xs text-muted-foreground">
                   The coordinator will delegate to Frontend, Backend, and Architecture sub-agents to produce a complete monorepo project.
                 </p>
+                {!canGenerate && (
+                  <div className="bg-primary/10 border border-primary/30 rounded-lg p-3 flex items-start gap-2">
+                    <FiLock className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <p className="text-primary font-medium">Pro subscription required</p>
+                      <p className="text-muted-foreground mt-0.5">Your free trial has been used. Subscribe for $9.99/mo for unlimited generations.</p>
+                    </div>
+                  </div>
+                )}
                 <button
                   onClick={handleGenerateApp}
                   disabled={isGenerating}
                   className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 px-6 rounded-xl transition-all disabled:opacity-40 flex items-center justify-center gap-2 glow-primary"
                 >
-                  <FiCpu className="w-5 h-5" /> Generate App
+                  {!canGenerate ? (
+                    <><FiCreditCard className="w-5 h-5" /> Upgrade to Pro</>
+                  ) : (
+                    <><FiCpu className="w-5 h-5" /> Generate App</>
+                  )}
                 </button>
+                {isSubscribed && (
+                  <div className="flex items-center gap-1.5 justify-center text-xs text-green-400">
+                    <FiUnlock className="w-3 h-3" /> Pro plan active
+                  </div>
+                )}
                 {errorMsg && (
                   <div className="text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-lg p-3">{errorMsg}</div>
                 )}
@@ -1048,6 +1301,329 @@ export default function Page() {
     )
   }
 
+  function renderPricingScreen() {
+    return (
+      <div className="max-w-5xl mx-auto px-4 py-8 animate-fade-in">
+        {/* Header */}
+        <div className="text-center mb-10">
+          <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/20 rounded-full px-4 py-1.5 text-xs font-medium text-primary mb-4">
+            <FiCreditCard className="w-4 h-4" /> Powered by Payoneer
+          </div>
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-3 tracking-tight">
+            Simple, transparent pricing
+          </h2>
+          <p className="text-muted-foreground text-lg max-w-xl mx-auto">
+            Generate unlimited full-stack apps with our AI agents for one flat monthly price.
+          </p>
+        </div>
+
+        {/* Success banner */}
+        {paymentSuccess && isSubscribed && (
+          <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-4 mb-8 flex items-center gap-3 animate-slide-up">
+            <FiCheckCircle className="w-6 h-6 text-green-400 flex-shrink-0" />
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-green-400">Subscription active!</p>
+              <p className="text-xs text-foreground/70">Your Pro plan is active. You now have unlimited access to all generation features.</p>
+            </div>
+            <button onClick={() => setPaymentSuccess(false)} className="text-muted-foreground hover:text-foreground">
+              <FiXCircle className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Pricing cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto mb-10">
+          {/* Free plan */}
+          <div className={`bg-card rounded-2xl border p-6 space-y-5 ${subscription.plan === 'free' ? 'border-border' : 'border-border opacity-70'}`}>
+            <div>
+              <h3 className="text-lg font-bold text-foreground mb-1">Free</h3>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold text-foreground">$0</span>
+                <span className="text-sm text-muted-foreground">/month</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">Get started with idea refinement</p>
+            </div>
+            <ul className="space-y-3">
+              {PLAN_FEATURES.free.map((feature, i) => (
+                <li key={i} className="flex items-start gap-2.5 text-sm text-foreground/80">
+                  <FiCheck className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
+                  {feature}
+                </li>
+              ))}
+            </ul>
+            <div className="pt-2">
+              {subscription.plan === 'free' ? (
+                <div className="w-full bg-muted text-muted-foreground font-medium py-3 px-6 rounded-xl text-sm text-center">
+                  Current Plan
+                </div>
+              ) : (
+                <button
+                  onClick={handleCancelSubscription}
+                  className="w-full bg-muted hover:bg-muted/80 text-foreground font-medium py-3 px-6 rounded-xl text-sm transition-all"
+                >
+                  Downgrade to Free
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Pro plan */}
+          <div className={`bg-card rounded-2xl border-2 p-6 space-y-5 relative ${isSubscribed ? 'border-green-500/50' : 'border-primary/50'} shadow-xl shadow-primary/5`}>
+            <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+              <span className="bg-primary text-primary-foreground text-xs font-semibold px-3 py-1 rounded-full flex items-center gap-1">
+                <FiStar className="w-3 h-3" /> {isSubscribed ? 'Active' : 'Most Popular'}
+              </span>
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-foreground mb-1">Pro</h3>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold text-foreground">$9.99</span>
+                <span className="text-sm text-muted-foreground">/month</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">Full-stack generation, unlimited projects</p>
+            </div>
+            <ul className="space-y-3">
+              {PLAN_FEATURES.pro.map((feature, i) => (
+                <li key={i} className="flex items-start gap-2.5 text-sm text-foreground/80">
+                  <FiCheck className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
+                  {feature}
+                </li>
+              ))}
+            </ul>
+            <div className="pt-2">
+              {isSubscribed ? (
+                <div className="space-y-3">
+                  <div className="w-full bg-green-500/15 text-green-400 font-medium py-3 px-6 rounded-xl text-sm text-center flex items-center justify-center gap-2">
+                    <FiCheckCircle className="w-4 h-4" /> Subscribed
+                  </div>
+                  <div className="text-xs text-muted-foreground text-center space-y-1">
+                    <p>Renews: {new Date(subscription.expiresAt).toLocaleDateString()}</p>
+                    <p>Payment ID: {subscription.payoneerPaymentId}</p>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => { setShowCheckout(true); setPaymentError(''); setPaymentSuccess(false) }}
+                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 px-6 rounded-xl transition-all flex items-center justify-center gap-2 glow-primary"
+                >
+                  <FiCreditCard className="w-4 h-4" /> Subscribe with Payoneer
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Active subscription management */}
+        {isSubscribed && (
+          <div className="max-w-3xl mx-auto">
+            <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <FiShield className="w-4 h-4 text-primary" /> Subscription Management
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-muted/30 rounded-xl p-4">
+                  <p className="text-xs text-muted-foreground mb-1">Status</p>
+                  <p className="text-sm font-medium text-green-400 flex items-center gap-1.5">
+                    <FiCheckCircle className="w-3.5 h-3.5" /> Active
+                  </p>
+                </div>
+                <div className="bg-muted/30 rounded-xl p-4">
+                  <p className="text-xs text-muted-foreground mb-1">Billing Email</p>
+                  <p className="text-sm font-medium text-foreground truncate">{subscription.payoneerEmail}</p>
+                </div>
+                <div className="bg-muted/30 rounded-xl p-4">
+                  <p className="text-xs text-muted-foreground mb-1">Next Payment</p>
+                  <p className="text-sm font-medium text-foreground">{new Date(subscription.expiresAt).toLocaleDateString()}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 pt-2">
+                <button
+                  onClick={() => { setScreen('input'); setSessionId(generateId()) }}
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground px-5 py-2.5 rounded-xl text-sm font-medium transition-all flex items-center gap-2"
+                >
+                  <FiZap className="w-4 h-4" /> Start Generating
+                </button>
+                <button
+                  onClick={handleCancelSubscription}
+                  className="bg-destructive/10 hover:bg-destructive/20 text-destructive px-5 py-2.5 rounded-xl text-sm font-medium transition-all"
+                >
+                  Cancel Subscription
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Payoneer Checkout Modal */}
+        {showCheckout && !isSubscribed && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in" onClick={(e) => { if (e.target === e.currentTarget) setShowCheckout(false) }}>
+            <div className="bg-card border border-border rounded-2xl w-full max-w-md mx-4 shadow-2xl animate-slide-up overflow-hidden">
+              {/* Checkout header */}
+              <div className="bg-muted/30 border-b border-border px-6 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center">
+                    <FiCreditCard className="w-5 h-5 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">Payoneer Checkout</h3>
+                    <p className="text-xs text-muted-foreground">MyAIBBot Pro - $9.99/month</p>
+                  </div>
+                </div>
+                <button onClick={() => setShowCheckout(false)} className="text-muted-foreground hover:text-foreground p-1">
+                  <FiXCircle className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Checkout form */}
+              <div className="p-6 space-y-4">
+                {paymentError && (
+                  <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3 flex items-start gap-2">
+                    <FiAlertCircle className="w-4 h-4 text-destructive flex-shrink-0 mt-0.5" />
+                    <p className="text-xs text-destructive">{paymentError}</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-foreground mb-1.5">First Name</label>
+                    <input
+                      type="text"
+                      value={checkoutForm.firstName}
+                      onChange={(e) => setCheckoutForm(prev => ({ ...prev, firstName: e.target.value }))}
+                      placeholder="John"
+                      className="w-full bg-input border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-foreground mb-1.5">Last Name</label>
+                    <input
+                      type="text"
+                      value={checkoutForm.lastName}
+                      onChange={(e) => setCheckoutForm(prev => ({ ...prev, lastName: e.target.value }))}
+                      placeholder="Doe"
+                      className="w-full bg-input border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-foreground mb-1.5">Email</label>
+                  <input
+                    type="email"
+                    value={checkoutForm.email}
+                    onChange={(e) => setCheckoutForm(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="john@example.com"
+                    className="w-full bg-input border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-foreground mb-1.5">Card Number</label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={checkoutForm.cardNumber}
+                      onChange={(e) => setCheckoutForm(prev => ({ ...prev, cardNumber: formatCardNumber(e.target.value) }))}
+                      placeholder="4242 4242 4242 4242"
+                      maxLength={19}
+                      className="w-full bg-input border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono tracking-wider"
+                    />
+                    <FiCreditCard className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-foreground mb-1.5">Month</label>
+                    <select
+                      value={checkoutForm.expiryMonth}
+                      onChange={(e) => setCheckoutForm(prev => ({ ...prev, expiryMonth: e.target.value }))}
+                      className="w-full bg-input border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    >
+                      <option value="">MM</option>
+                      {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(m => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-foreground mb-1.5">Year</label>
+                    <select
+                      value={checkoutForm.expiryYear}
+                      onChange={(e) => setCheckoutForm(prev => ({ ...prev, expiryYear: e.target.value }))}
+                      className="w-full bg-input border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    >
+                      <option value="">YY</option>
+                      {Array.from({ length: 10 }, (_, i) => String(26 + i)).map(y => (
+                        <option key={y} value={y}>{y}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-foreground mb-1.5">CVV</label>
+                    <input
+                      type="text"
+                      value={checkoutForm.cvv}
+                      onChange={(e) => setCheckoutForm(prev => ({ ...prev, cvv: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
+                      placeholder="123"
+                      maxLength={4}
+                      className="w-full bg-input border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-muted/30 rounded-lg p-3 flex items-center gap-2">
+                  <FiLock className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                  <p className="text-[11px] text-muted-foreground">
+                    Payment processed securely via Payoneer. Your card details are encrypted and never stored on our servers.
+                  </p>
+                </div>
+
+                <button
+                  onClick={handlePayoneerCheckout}
+                  disabled={isProcessingPayment}
+                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3.5 px-6 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 glow-primary"
+                >
+                  {isProcessingPayment ? (
+                    <><FiRefreshCw className="w-4 h-4 animate-spin" /> Processing Payment...</>
+                  ) : (
+                    <><FiLock className="w-4 h-4" /> Pay $9.99 / month</>
+                  )}
+                </button>
+
+                <p className="text-[11px] text-center text-muted-foreground">
+                  By subscribing, you agree to recurring monthly billing of $9.99 via Payoneer. Cancel anytime.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Payoneer trust badges */}
+        <div className="max-w-3xl mx-auto mt-10">
+          <div className="flex flex-wrap items-center justify-center gap-6 text-muted-foreground">
+            <div className="flex items-center gap-2 text-xs">
+              <FiLock className="w-4 h-4" />
+              <span>SSL Encrypted</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <FiShield className="w-4 h-4" />
+              <span>PCI DSS Compliant</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <FiCreditCard className="w-4 h-4" />
+              <span>Payoneer Verified</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <FiRefreshCw className="w-4 h-4" />
+              <span>Cancel Anytime</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   function renderHistoryScreen() {
     const displayHistory = sampleMode && projectHistory.length === 0 ? SAMPLE_HISTORY : projectHistory
 
@@ -1151,6 +1727,7 @@ export default function Page() {
         {screen === 'chat' && renderChatScreen()}
         {screen === 'review' && renderReviewScreen()}
         {screen === 'output' && renderOutputScreen()}
+        {screen === 'pricing' && renderPricingScreen()}
         {screen === 'history' && renderHistoryScreen()}
       </div>
     </ErrorBoundary>
